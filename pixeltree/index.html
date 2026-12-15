@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>5학년 9반 픽셀 트리</title>
+<style>
+  :root { --bg:#0f2a24; --card:#163a32; --ink:#f4f1e6; --muted:#b9c7bf; --accent:#e5b93b; --red:#d9534f; --green:#3fa66b; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif; }
+  button { font:inherit; border:0; border-radius:12px; padding:12px 18px; background:var(--accent); color:#222; font-weight:700; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--ink); border:2px solid #ffffff44; }
+  button.red { background:var(--red); color:#fff; } button.green { background:var(--green); color:#fff; }
+  button:disabled { opacity:.4; cursor:default; }
+  input { font:inherit; padding:12px; border-radius:12px; border:2px solid #ffffff33; background:#0b1f1b; color:var(--ink); }
+  .hide { display:none !important; }
+  .center { min-height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:20px; text-align:center; }
+  h1 { margin:0; font-size:2rem; } .muted { color:var(--muted); }
+  .card { background:var(--card); border-radius:18px; padding:20px; }
+
+  /* TV */
+  #tv { display:grid; grid-template-columns: 1fr 300px; height:100vh; }
+  #treeWrap { position:relative; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  #tree { position:relative; height:94vh; aspect-ratio: 0.82; }
+  #tree svg { position:absolute; inset:0; width:100%; height:100%; }
+  .orn { position:absolute; transform:translate(-50%,-50%); image-rendering:pixelated; filter: drop-shadow(0 2px 3px #0008); transition: transform .3s; }
+  .orn:hover { transform:translate(-50%,-50%) scale(1.6); z-index:5; }
+  #side { background:#0b1f1b; padding:18px; display:flex; flex-direction:column; gap:12px; overflow:auto; }
+  #qr { background:#fff; border-radius:12px; padding:8px; width:100%; aspect-ratio:1; object-fit:contain; }
+  .big { font-size:2.6rem; font-weight:800; letter-spacing:.15em; color:var(--accent); }
+  #progress { height:14px; background:#ffffff22; border-radius:7px; overflow:hidden; } #progress div { height:100%; background:var(--accent); width:0; transition:width .5s; }
+  #done { position:absolute; top:3vh; left:50%; transform:translateX(-50%); font-size:3rem; font-weight:900; color:var(--accent); text-shadow:0 0 20px #e5b93b; }
+  .light { animation: blink 1.2s infinite alternate; } @keyframes blink { from { opacity:.25 } to { opacity:1 } }
+  #overlay { position:fixed; inset:0; background:#000c; display:flex; align-items:center; justify-content:center; z-index:50; }
+  #overlay .card { max-width:92vw; max-height:92vh; overflow:auto; }
+  .pending { display:grid; grid-template-columns: repeat(auto-fill, minmax(190px,1fr)); gap:14px; margin-top:12px; }
+  .pending .card { background:#20483f; display:flex; flex-direction:column; gap:8px; align-items:center; }
+  .pending canvas { width:144px; height:144px; image-rendering:pixelated; background:#fff; border-radius:8px; }
+  #show canvas { width:min(60vh,70vw); height:min(60vh,70vw); image-rendering:pixelated; background:#fff; border-radius:16px; }
+
+  /* 학생 */
+  #stu { max-width:560px; margin:0 auto; padding:14px; display:flex; flex-direction:column; gap:12px; }
+  #grid { display:grid; grid-template-columns:repeat(16,1fr); width:100%; aspect-ratio:1; background:#fff; border-radius:10px; overflow:hidden; touch-action:none; position:relative; }
+  #grid div { border:1px solid #00000012; }
+  #ghostImg { position:absolute; inset:0; width:100%; height:100%; opacity:.25; image-rendering:pixelated; pointer-events:none; }
+  #pal { display:grid; grid-template-columns:repeat(8,1fr); gap:6px; }
+  #pal button { padding:0; aspect-ratio:1; border-radius:8px; border:3px solid transparent; }
+  #pal button.sel { border-color:#fff; box-shadow:0 0 0 2px var(--accent); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+  #topic { font-size:1.6rem; font-weight:800; color:var(--accent); }
+  .mine { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .mine figure { margin:0; text-align:center; font-size:.85rem; }
+  .mine canvas { width:64px; height:64px; image-rendering:pixelated; background:#fff; border-radius:6px; }
+</style>
+</head>
+<body>
+
+<!-- 첫 화면 -->
+<section id="home" class="center hide">
+  <h1>🎄 5학년 9반 픽셀 트리</h1>
+  <div class="card center" style="min-height:auto">
+    <div>방 번호를 넣고 들어오세요</div>
+    <input id="joinRoom" inputmode="numeric" maxlength="4" placeholder="방 번호 4자리" style="text-align:center;font-size:1.6rem;width:200px">
+    <button id="joinBtn">들어가기</button>
+  </div>
+  <div class="card center" style="min-height:auto">
+    <div class="muted">선생님(교실 컴퓨터)</div>
+    <label>목표 장식 수 <input id="goalIn" type="number" value="50" min="5" max="120" style="width:90px"></label>
+    <label>한 사람당 장식 <input id="perIn" type="number" value="3" min="1" max="10" style="width:90px"></label>
+    <button id="newBtn">새 트리 만들기</button>
+    <div class="row"><input id="reRoom" inputmode="numeric" maxlength="4" placeholder="방 번호" style="width:120px"><button class="ghost" id="reBtn">이어서 하기</button></div>
+  </div>
+</section>
+
+<!-- TV -->
+<section id="tv" class="hide">
+  <div id="treeWrap">
+    <div id="tree">
+      <svg viewBox="0 0 82 100" preserveAspectRatio="none" id="treeSvg">
+        <rect x="37" y="88" width="8" height="10" fill="#6b4226"/>
+        <polygon points="41,8 6,90 76,90" fill="#1f7a4a"/>
+        <polygon points="41,8 18,58 64,58" fill="#24895a"/>
+        <polygon points="41,8 27,36 55,36" fill="#2a9a64"/>
+        <g id="lights"></g>
+        <polygon id="star" points="41,1 43.2,6 48.5,6.3 44.4,9.6 45.8,14.8 41,11.9 36.2,14.8 37.6,9.6 33.5,6.3 38.8,6" fill="#777"/>
+      </svg>
+    </div>
+    <div id="done" class="hide">트리 완성! 🎉</div>
+  </div>
+  <aside id="side">
+    <div style="font-weight:800;font-size:1.3rem">🎄 5학년 9반 픽셀 트리</div>
+    <img id="qr" alt="QR">
+    <div class="muted" id="joinUrl" style="word-break:break-all;font-size:.85rem"></div>
+    <div>방 번호</div><div class="big" id="roomNo"></div>
+    <div><span id="cnt">0</span> / <span id="goal">0</span>개</div>
+    <div id="progress"><div></div></div>
+    <button id="approveBtn" class="green">승인하기 (<span id="pendCnt">0</span>)</button>
+    <button id="showBtn" class="ghost">하나씩 구경하기</button>
+    <button id="fullBtn" class="ghost">전체 화면</button>
+    <div class="muted" style="font-size:.8rem">선생님 비밀번호: <b id="pinShow">••••</b> <a href="#" id="pinToggle" style="color:var(--muted)">보기</a></div>
+  </aside>
+</section>
+
+<!-- 학생 -->
+<section id="stu" class="hide">
+  <div id="stuName" class="center" style="min-height:80vh">
+    <h1>🎄 픽셀 트리</h1>
+    <div class="muted">별명을 정하세요 (실명 말고)</div>
+    <input id="nickIn" maxlength="10" placeholder="별명" style="text-align:center;font-size:1.3rem">
+    <button id="nickBtn">시작</button>
+  </div>
+  <div id="stuDraw" class="hide" style="display:flex;flex-direction:column;gap:12px">
+    <div class="row" style="align-items:center;justify-content:space-between">
+      <div><span class="muted">주제</span><div id="topic">?</div></div>
+      <div class="row"><button class="ghost" id="rerollBtn">다시 뽑기 (<span id="rerollLeft">2</span>)</button><button class="ghost" id="freeBtn">내 마음대로</button></div>
+    </div>
+    <div id="grid"><img id="ghostImg" class="hide" alt=""></div>
+    <div id="pal"></div>
+    <div class="row">
+      <button class="ghost" id="eraseBtn">지우개</button>
+      <button class="ghost" id="fillBtn">전체 채우기</button>
+      <button class="ghost" id="clearBtn">모두 지우기</button>
+      <button class="ghost" id="hintBtn">흐린 밑그림</button>
+    </div>
+    <button id="sendBtn" style="font-size:1.2rem">트리에 보내기 🎁</button>
+    <div class="muted" id="stuMsg" style="text-align:center"></div>
+    <div class="mine" id="mine"></div>
+  </div>
+</section>
+
+<div id="overlay" class="hide"></div>
+
+<script type="module">
+const FIREBASE = {
+  apiKey: "AIzaSyD9E86qHToh_f_fNVAcYQldyjCPpARZB-Q",
+  authDomain: "open-cbd39.firebaseapp.com",
+  projectId: "open-cbd39",
+  storageBucket: "open-cbd39.firebasestorage.app",
+  messagingSenderId: "322878081506",
+  appId: "1:322878081506:web:40efbcf61190f867b451bb"
+};
+// 보안 규칙상 auction/s0916 아래만 열려 있어 그 밑에 둔다 (경매 게임 문서와 섞이지 않음)
+const BASE = ['auction', 's0916', 'pixeltree'];
+
+const [{ initializeApp }, fs] = await Promise.all([
+  import('https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js'),
+  import('https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js')
+]);
+const db = fs.getFirestore(initializeApp(FIREBASE, 'pixeltree'));
+const roomRef = r => fs.doc(db, ...BASE, r);
+const itemsRef = r => fs.collection(db, ...BASE, r, 'items');
+
+const $ = id => document.getElementById(id);
+const show = id => $(id).classList.remove('hide');
+const P = new URLSearchParams(location.search);
+
+const PALETTE = ['', '#000000','#ffffff','#9e9e9e','#e53935','#ff8a80','#fb8c00','#fdd835',
+                 '#7cb342','#1b5e20','#4fc3f7','#1e88e5','#283593','#8e24aa','#f48fb1','#795548'];
+const TOPICS = ['눈사람','선물상자','산타 모자','루돌프','지팡이 사탕','양말','별','종','촛불','진저브레드맨',
+  '펭귄','눈 결정','장갑','목도리','썰매','호빵','붕어빵','귤','고양이 산타','곰돌이',
+  '휴가 간 눈사람','산타 모자를 쓴 펭귄','썰매 타는 고양이','스키 타는 루돌프','선물 받은 강아지',
+  '케이크 먹는 산타','눈싸움하는 토끼','우리 반 마스코트','핫초코','트리 위의 별'];
+
+function drawPixels(canvas, px) {
+  canvas.width = 16; canvas.height = 16;
+  const c = canvas.getContext('2d');
+  c.clearRect(0,0,16,16);
+  for (let i = 0; i < 256; i++) {
+    const k = parseInt(px[i], 16);
+    if (!k) continue;
+    c.fillStyle = PALETTE[k]; c.fillRect(i % 16, (i / 16) | 0, 1, 1);
+  }
+  return canvas;
+}
+const pixCanvas = px => drawPixels(document.createElement('canvas'), px);
+const go = q => { location.search = q; };
+
+/* ---------- 첫 화면 ---------- */
+async function home() {
+  show('home');
+  $('joinBtn').onclick = () => { const r = $('joinRoom').value.trim(); if (/^\d{4}$/.test(r)) go('?room=' + r); };
+  $('reBtn').onclick = () => { const r = $('reRoom').value.trim(); if (/^\d{4}$/.test(r)) go('?tv=' + r); };
+  $('newBtn').onclick = async () => {
+    $('newBtn').disabled = true;
+    let room;
+    for (let t = 0; t < 10; t++) {
+      room = String(1000 + Math.floor(Math.random() * 9000));
+      const s = await fs.getDoc(roomRef(room));
+      if (!s.exists()) break;
+    }
+    const pin = String(1000 + Math.floor(Math.random() * 9000));
+    await fs.setDoc(roomRef(room), {
+      pin, goal: Math.max(5, +$('goalIn').value || 50), per: Math.max(1, +$('perIn').value || 3), created: Date.now()
+    });
+    localStorage.setItem('pt-pin-' + room, pin);
+    go('?tv=' + room);
+  };
+}
+
+/* ---------- TV + 선생님 ---------- */
+function slots(n) {
+  // 트리 삼각형(viewBox 82x100, 꼭짓점 41,8 / 밑변 y=90, 6~76) 안에 고르게 자리 만들기
+  const out = [];
+  let rows = 3;
+  while (true) {
+    out.length = 0;
+    for (let r = 0; r < rows; r++) {
+      const y = 18 + (r + 0.5) * (68 / rows);
+      const half = (y - 8) / 82 * 35 - 4;
+      const k = r + 1;
+      for (let j = 0; j < k; j++) {
+        const x = k === 1 ? 41 : 41 - half + (2 * half) * j / (k - 1);
+        out.push([x, y]);
+      }
+    }
+    if (out.length >= n) break;
+    rows++;
+  }
+  // 섞어서 위아래 고르게 채운다 (고정 순서: 같은 화면이면 같은 자리)
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  return { pos: out, rows };
+}
+
+async function tv(room) {
+  show('tv');
+  const snap = await fs.getDoc(roomRef(room));
+  if (!snap.exists()) { document.body.innerHTML = '<div class="center"><h1>방이 없어요</h1><a href="./" style="color:#fff">처음으로</a></div>'; return; }
+  let cfg = snap.data();
+  const pinOk = () => localStorage.getItem('pt-pin-' + room) === cfg.pin;
+  const url = location.origin + location.pathname + '?room=' + room;
+  $('qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=400x400&margin=0&data=' + encodeURIComponent(url);
+  $('joinUrl').textContent = url;
+  $('roomNo').textContent = room;
+  $('goal').textContent = cfg.goal;
+  $('pinToggle').onclick = e => { e.preventDefault(); $('pinShow').textContent = pinOk() ? cfg.pin : '(이 컴퓨터에 저장 안 됨)'; };
+  $('fullBtn').onclick = () => document.documentElement.requestFullscreen?.();
+
+  // 전구
+  const lights = $('lights');
+  for (let i = 0; i < 26; i++) {
+    const y = 20 + Math.random() * 66, half = (y - 8) / 82 * 35 - 2;
+    const x = 41 - half + Math.random() * 2 * half;
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 0.9);
+    c.setAttribute('fill', '#555'); c.style.animationDelay = (Math.random() * 1.2) + 's';
+    lights.appendChild(c);
+  }
+  const lightColors = ['#ffd54f','#ff5252','#69f0ae','#40c4ff','#ff80ab'];
+
+  let items = [], firstLoad = true, seen = new Set();
+  fs.onSnapshot(itemsRef(room), qs => {
+    items = qs.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.ts - b.ts);
+    const approved = items.filter(i => i.status === 'approved').sort((a, b) => a.at - b.at);
+    const pend = items.filter(i => i.status === 'pending');
+    $('pendCnt').textContent = pend.length;
+    $('cnt').textContent = approved.length;
+    $('progress').firstElementChild.style.width = Math.min(100, approved.length / cfg.goal * 100) + '%';
+    renderTree(approved);
+    if (!firstLoad) approved.filter(a => !seen.has(a.id)).forEach(a => pop(a));
+    approved.forEach(a => seen.add(a.id));
+    firstLoad = false;
+    if (!$('overlay').classList.contains('hide') && $('overlay').dataset.mode === 'approve') renderApprove();
+  });
+
+  function renderTree(approved) {
+    const tree = $('tree');
+    tree.querySelectorAll('.orn').forEach(e => e.remove());
+    const { pos, rows } = slots(Math.max(cfg.goal, approved.length));
+    const size = Math.min(11, 68 / rows * 0.95); // viewBox 단위
+    approved.forEach((a, i) => {
+      const cv = pixCanvas(a.px); cv.className = 'orn'; cv.title = `${a.topic} - ${a.nick}`;
+      cv.style.left = (pos[i][0] / 82 * 100) + '%';
+      cv.style.top = (pos[i][1] / 100 * 100) + '%';
+      cv.style.width = (size / 82 * 100) + '%';
+      tree.appendChild(cv);
+    });
+    const done = approved.length >= cfg.goal;
+    $('done').classList.toggle('hide', !done);
+    $('star').setAttribute('fill', done ? '#ffd54f' : '#777');
+    $('star').style.filter = done ? 'drop-shadow(0 0 3px #ffd54f)' : '';
+    lights.querySelectorAll('circle').forEach((c, i) => {
+      c.setAttribute('fill', done ? lightColors[i % 5] : '#555');
+      c.classList.toggle('light', done);
+    });
+  }
+
+  function pop(a) {
+    if (!$('overlay').classList.contains('hide')) return;
+    const o = $('overlay'); o.dataset.mode = 'pop'; o.classList.remove('hide');
+    o.innerHTML = '';
+    const box = document.createElement('div'); box.className = 'card center'; box.id = 'show'; box.style.minHeight = 'auto';
+    box.append(pixCanvas(a.px));
+    const t = document.createElement('div'); t.style.fontSize = '2rem'; t.style.fontWeight = '800';
+    t.textContent = `${a.topic}  ·  ${a.nick}`; box.append(t);
+    o.append(box);
+    setTimeout(() => { if (o.dataset.mode === 'pop') o.classList.add('hide'); }, 2200);
+  }
+
+  function askPin() {
+    const v = prompt('선생님 비밀번호 4자리');
+    if (v && v.trim() === cfg.pin) { localStorage.setItem('pt-pin-' + room, cfg.pin); return true; }
+    return false;
+  }
+
+  function renderApprove() {
+    const o = $('overlay'); o.innerHTML = '';
+    const box = document.createElement('div'); box.className = 'card'; box.style.width = '92vw';
+    const head = document.createElement('div'); head.className = 'row'; head.style.justifyContent = 'space-between';
+    const h = document.createElement('b'); h.style.fontSize = '1.4rem'; h.textContent = '승인 대기';
+    const btns = document.createElement('div'); btns.className = 'row';
+    const all = document.createElement('button'); all.className = 'green'; all.textContent = '모두 걸기';
+    const close = document.createElement('button'); close.className = 'ghost'; close.textContent = '닫기';
+    btns.append(all, close); head.append(h, btns); box.append(head);
+    const grid = document.createElement('div'); grid.className = 'pending';
+    const pend = items.filter(i => i.status === 'pending');
+    if (!pend.length) { const m = document.createElement('div'); m.className = 'muted'; m.textContent = '기다리는 그림이 없어요.'; grid.append(m); }
+    pend.forEach(p => {
+      const c = document.createElement('div'); c.className = 'card';
+      c.append(pixCanvas(p.px));
+      const t = document.createElement('div'); t.textContent = `${p.topic} · ${p.nick}`; c.append(t);
+      const r = document.createElement('div'); r.className = 'row';
+      const ok = document.createElement('button'); ok.className = 'green'; ok.textContent = '트리에 걸기';
+      const no = document.createElement('button'); no.className = 'red'; no.textContent = '다시 그리기';
+      ok.onclick = () => fs.updateDoc(fs.doc(itemsRef(room), p.id), { status: 'approved', at: Date.now() });
+      no.onclick = () => fs.updateDoc(fs.doc(itemsRef(room), p.id), { status: 'rejected' });
+      r.append(ok, no); c.append(r); grid.append(c);
+    });
+    all.onclick = () => pend.forEach((p, i) => fs.updateDoc(fs.doc(itemsRef(room), p.id), { status: 'approved', at: Date.now() + i }));
+    close.onclick = () => o.classList.add('hide');
+    box.append(grid); o.append(box);
+  }
+
+  $('approveBtn').onclick = () => {
+    if (!pinOk() && !askPin()) return;
+    const o = $('overlay'); o.dataset.mode = 'approve'; o.classList.remove('hide'); renderApprove();
+  };
+
+  $('showBtn').onclick = () => {
+    const list = items.filter(i => i.status === 'approved').sort((a, b) => a.at - b.at);
+    if (!list.length) return;
+    let k = 0;
+    const o = $('overlay'); o.dataset.mode = 'show'; o.classList.remove('hide');
+    const draw = () => {
+      o.innerHTML = '';
+      const a = list[k];
+      const box = document.createElement('div'); box.className = 'card center'; box.id = 'show'; box.style.minHeight = 'auto';
+      box.append(pixCanvas(a.px));
+      const t = document.createElement('div'); t.style.fontSize = '2rem'; t.style.fontWeight = '800';
+      t.textContent = `${a.topic}  ·  ${a.nick}`;
+      const n = document.createElement('div'); n.className = 'muted'; n.textContent = `${k + 1} / ${list.length}`;
+      const r = document.createElement('div'); r.className = 'row';
+      const prev = document.createElement('button'); prev.className = 'ghost'; prev.textContent = '◀ 이전';
+      const next = document.createElement('button'); next.textContent = '다음 ▶';
+      const cl = document.createElement('button'); cl.className = 'ghost'; cl.textContent = '닫기';
+      prev.onclick = () => { k = (k - 1 + list.length) % list.length; draw(); };
+      next.onclick = () => { k = (k + 1) % list.length; draw(); };
+      cl.onclick = () => o.classList.add('hide');
+      r.append(prev, next, cl); box.append(t, n, r); o.append(box);
+    };
+    draw();
+  };
+  addEventListener('keydown', e => {
+    if (e.key === 'Escape') $('overlay').classList.add('hide');
+    if ($('overlay').dataset.mode === 'show' && !$('overlay').classList.contains('hide')) {
+      const btns = $('overlay').querySelectorAll('button');
+      if (e.key === 'ArrowRight') btns[1]?.click();
+      if (e.key === 'ArrowLeft') btns[0]?.click();
+    }
+  });
+}
+
+/* ---------- 학생 ---------- */
+async function student(room) {
+  show('stu');
+  const snap = await fs.getDoc(roomRef(room));
+  if (!snap.exists()) { document.body.innerHTML = '<div class="center"><h1>방 번호를 다시 확인하세요</h1><a href="./" style="color:#fff">처음으로</a></div>'; return; }
+  const cfg = snap.data();
+  let nick = localStorage.getItem('pt-nick-' + room) || '';
+
+  const start = () => {
+    $('stuName').classList.add('hide');
+    $('stuDraw').classList.remove('hide');
+    initDraw();
+  };
+  if (nick) start();
+  $('nickBtn').onclick = () => {
+    const v = $('nickIn').value.trim();
+    if (!v) return;
+    nick = v; localStorage.setItem('pt-nick-' + room, nick); start();
+  };
+
+  function initDraw() {
+    let px = Array(256).fill('0'), color = 4, rerolls = 2, topic = '';
+    let myId = localStorage.getItem('pt-uid') || Math.random().toString(36).slice(2);
+    localStorage.setItem('pt-uid', myId);
+
+    const pick = () => { topic = TOPICS[Math.floor(Math.random() * TOPICS.length)]; $('topic').textContent = topic; };
+    pick();
+    $('rerollBtn').onclick = () => { if (rerolls <= 0) return; rerolls--; $('rerollLeft').textContent = rerolls; pick(); if (!rerolls) $('rerollBtn').disabled = true; };
+    $('freeBtn').onclick = () => { const t = prompt('무엇을 그릴까요? (제목)'); if (t && t.trim()) { topic = t.trim().slice(0, 15); $('topic').textContent = topic; } };
+
+    const grid = $('grid'), cells = [];
+    for (let i = 0; i < 256; i++) { const d = document.createElement('div'); grid.appendChild(d); cells.push(d); }
+    const paint = i => { px[i] = color.toString(16); cells[i].style.background = PALETTE[color] || ''; };
+    const idxAt = (x, y) => {
+      const r = grid.getBoundingClientRect();
+      const cx = Math.floor((x - r.left) / r.width * 16), cy = Math.floor((y - r.top) / r.height * 16);
+      return (cx < 0 || cy < 0 || cx > 15 || cy > 15) ? -1 : cy * 16 + cx;
+    };
+    let down = false;
+    grid.addEventListener('pointerdown', e => { down = true; grid.setPointerCapture(e.pointerId); const i = idxAt(e.clientX, e.clientY); if (i >= 0) paint(i); });
+    grid.addEventListener('pointermove', e => { if (!down) return; const i = idxAt(e.clientX, e.clientY); if (i >= 0) paint(i); });
+    addEventListener('pointerup', () => down = false);
+
+    const pal = $('pal');
+    PALETTE.forEach((c, k) => {
+      if (!k) return;
+      const b = document.createElement('button'); b.style.background = c;
+      b.onclick = () => { color = k; pal.querySelectorAll('button').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); $('eraseBtn').classList.add('ghost'); };
+      if (k === color) b.classList.add('sel');
+      pal.appendChild(b);
+    });
+    $('eraseBtn').onclick = () => { color = 0; pal.querySelectorAll('button').forEach(x => x.classList.remove('sel')); $('eraseBtn').classList.remove('ghost'); };
+    $('fillBtn').onclick = () => { if (!color) return; for (let i = 0; i < 256; i++) if (px[i] === '0') paint(i); };
+    $('clearBtn').onclick = () => { if (!confirm('모두 지울까요?')) return; const c = color; color = 0; for (let i = 0; i < 256; i++) paint(i); color = c; };
+    $('hintBtn').onclick = () => $('ghostImg').classList.toggle('hide');
+    // 흐린 밑그림: 동그라미 장식 모양
+    const g = document.createElement('canvas'); g.width = g.height = 16; const gc = g.getContext('2d');
+    gc.fillStyle = '#000'; gc.beginPath(); gc.arc(8, 9, 6.5, 0, Math.PI * 2); gc.fill(); gc.fillRect(6, 0, 4, 3);
+    $('ghostImg').src = g.toDataURL();
+
+    // 내 그림 상태
+    let mine = [];
+    fs.onSnapshot(itemsRef(room), qs => {
+      mine = qs.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => d.uid === myId).sort((a, b) => a.ts - b.ts);
+      const box = $('mine'); box.innerHTML = '';
+      mine.forEach(m => {
+        const f = document.createElement('figure');
+        f.append(pixCanvas(m.px));
+        const cap = document.createElement('figcaption');
+        cap.textContent = m.status === 'approved' ? '✅ 걸렸어요' : m.status === 'rejected' ? '✏️ 다시 그려요' : '⏳ 기다리는 중';
+        f.append(cap); box.append(f);
+      });
+      const used = mine.filter(m => m.status !== 'rejected').length;
+      $('sendBtn').disabled = used >= cfg.per;
+      $('stuMsg').textContent = used >= cfg.per ? `장식을 ${cfg.per}개 모두 보냈어요! TV를 보세요 🎄` : `남은 장식: ${cfg.per - used}개`;
+    });
+
+    $('sendBtn').onclick = async () => {
+      const filled = px.filter(v => v !== '0').length;
+      if (filled < 10) { $('stuMsg').textContent = '조금 더 그려 주세요!'; return; }
+      $('sendBtn').disabled = true;
+      try {
+        await fs.addDoc(itemsRef(room), { nick, uid: myId, topic, px: px.join(''), status: 'pending', ts: Date.now() });
+        px = Array(256).fill('0'); cells.forEach(c => c.style.background = '');
+        rerolls = 2; $('rerollLeft').textContent = 2; $('rerollBtn').disabled = false; pick();
+        $('stuMsg').textContent = '보냈어요! 선생님이 확인하면 트리에 걸려요.';
+      } catch (e) {
+        $('stuMsg').textContent = '전송 실패: 다시 눌러 주세요';
+        $('sendBtn').disabled = false;
+      }
+    };
+  }
+}
+
+if (P.get('tv')) tv(P.get('tv'));
+else if (P.get('room')) student(P.get('room'));
+else home();
+</script>
+</body>
+</html>
