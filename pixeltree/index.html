@@ -124,6 +124,7 @@
     <div id="grid"><img id="ghostImg" class="hide" alt=""></div>
     <div id="pal"></div>
     <div class="row">
+      <button id="undoBtn">↶ 되돌리기</button>
       <button class="ghost" id="eraseBtn">지우개</button>
       <button class="ghost" id="fillBtn">전체 채우기</button>
       <button class="ghost" id="clearBtn">모두 지우기</button>
@@ -431,6 +432,11 @@ async function student(room) {
     for (let i = 0; i < 256; i++) { const d = document.createElement('div'); if (((i % 16) + (i >> 4)) % 2) d.className = 'alt'; grid.appendChild(d); cells.push(d); }
     const fit = () => { const w = $('stuDraw').clientWidth - 16, h = innerHeight - 330; grid.style.setProperty('--c', Math.max(14, Math.floor(Math.min(w, Math.max(h, 280)) / 16)) + 'px'); };
     fit(); addEventListener('resize', fit);
+    // 되돌리기: 한 번 긋기·채우기·모두 지우기 직전 상태를 쌓아 둔다
+    let hist = [];
+    const snap = () => { hist.push(px.slice()); if (hist.length > 60) hist.shift(); };
+    const restore = arr => { px = arr; px.forEach((v, i) => { cells[i].style.background = PALETTE[parseInt(v, 16)] || ''; }); };
+    $('undoBtn').onclick = () => { if (hist.length) restore(hist.pop()); };
     const paint = i => { px[i] = color.toString(16); cells[i].style.background = PALETTE[color] || ''; };
     const idxAt = (x, y) => {
       const r = grid.getBoundingClientRect();
@@ -438,7 +444,7 @@ async function student(room) {
       return (cx < 0 || cy < 0 || cx > 15 || cy > 15) ? -1 : cy * 16 + cx;
     };
     let down = false;
-    grid.addEventListener('pointerdown', e => { down = true; grid.setPointerCapture(e.pointerId); const i = idxAt(e.clientX, e.clientY); if (i >= 0) paint(i); });
+    grid.addEventListener('pointerdown', e => { snap(); down = true; grid.setPointerCapture(e.pointerId); const i = idxAt(e.clientX, e.clientY); if (i >= 0) paint(i); });
     grid.addEventListener('pointermove', e => { if (!down) return; const i = idxAt(e.clientX, e.clientY); if (i >= 0) paint(i); });
     addEventListener('pointerup', () => down = false);
 
@@ -451,8 +457,8 @@ async function student(room) {
       pal.appendChild(b);
     });
     $('eraseBtn').onclick = () => { color = 0; pal.querySelectorAll('button').forEach(x => x.classList.remove('sel')); $('eraseBtn').classList.remove('ghost'); };
-    $('fillBtn').onclick = () => { if (!color) return; for (let i = 0; i < 256; i++) if (px[i] === '0') paint(i); };
-    $('clearBtn').onclick = () => { if (!confirm('모두 지울까요?')) return; const c = color; color = 0; for (let i = 0; i < 256; i++) paint(i); color = c; };
+    $('fillBtn').onclick = () => { if (!color) return; snap(); for (let i = 0; i < 256; i++) if (px[i] === '0') paint(i); };
+    $('clearBtn').onclick = () => { if (!confirm('모두 지울까요?')) return; snap(); const c = color; color = 0; for (let i = 0; i < 256; i++) paint(i); color = c; };
     $('hintBtn').onclick = () => $('ghostImg').classList.toggle('hide');
     // 흐린 밑그림: 동그란 장식 모양 (칸에 딱 맞게)
     const BALL = ['......####......','......#..#......','.....######.....','...##########...','..############..','.##############.','.##############.','################','################','################','################','.##############.','.##############.','..############..','...##########...','.....######.....'];
@@ -482,7 +488,7 @@ async function student(room) {
       $('sendBtn').disabled = true;
       try {
         await fs.addDoc(itemsRef(room), { nick, uid: myId, topic, px: px.join(''), status: 'pending', ts: Date.now() });
-        px = Array(256).fill('0'); cells.forEach(c => c.style.background = '');
+        hist = []; px = Array(256).fill('0'); cells.forEach(c => c.style.background = '');
         rerolls = 2; $('rerollLeft').textContent = 2; $('rerollBtn').disabled = false; pick();
         $('stuMsg').textContent = '보냈어요! 선생님이 확인하면 트리에 걸려요.';
       } catch (e) {
