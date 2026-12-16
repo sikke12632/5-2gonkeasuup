@@ -98,11 +98,12 @@
     <img id="qr" alt="QR">
     <div class="muted" id="joinUrl" style="word-break:break-all;font-size:.85rem"></div>
     <div>방 번호</div><div class="big" id="roomNo"></div>
-    <div><span id="cnt">0</span> / <span id="goal">0</span>개</div>
-    <div id="progress"><div></div></div>
+    <div>트리에 걸린 장식 <span id="cnt" style="color:var(--accent);font-weight:800">0</span>개</div>
     <button id="approveBtn" class="green">승인하기 (<span id="pendCnt">0</span>)</button>
     <button id="showBtn" class="ghost">하나씩 구경하기</button>
     <button id="fullBtn" class="ghost">전체 화면</button>
+    <button id="saveBtn" class="ghost">그림 전부 이 컴퓨터에 저장</button>
+    <div class="muted" id="saveMsg" style="font-size:.8rem">이 화면이 켜져 있는 동안 그림이 들어올 때마다 이 컴퓨터(브라우저)에도 자동 보관돼요.</div>
     <div class="muted" style="font-size:.8rem">선생님 비밀번호: <b id="pinShow">••••</b> <a href="#" id="pinToggle" style="color:var(--muted)">보기</a></div>
   </aside>
 </section>
@@ -235,7 +236,6 @@ async function tv(room) {
   $('qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=400x400&margin=0&data=' + encodeURIComponent(url);
   $('joinUrl').textContent = url;
   $('roomNo').textContent = room;
-  $('goal').textContent = cfg.goal;
   $('pinToggle').onclick = e => { e.preventDefault(); $('pinShow').textContent = pinOk() ? cfg.pin : '(이 컴퓨터에 저장 안 됨)'; };
   $('fullBtn').onclick = () => document.documentElement.requestFullscreen?.();
 
@@ -249,7 +249,7 @@ async function tv(room) {
     const pend = items.filter(i => i.status === 'pending');
     $('pendCnt').textContent = pend.length;
     $('cnt').textContent = approved.length;
-    $('progress').firstElementChild.style.width = Math.min(100, approved.length / cfg.goal * 100) + '%';
+    if (!DEMO) backupLocal();
     renderTree(approved);
     if (!firstLoad) approved.filter(a => !seen.has(a.id)).forEach(a => pop(a));
     approved.forEach(a => seen.add(a.id));
@@ -261,8 +261,7 @@ async function tv(room) {
 
   function renderTree(approved) {
     lastApproved = approved;
-    const done = approved.length >= cfg.goal;
-    $('done').classList.toggle('hide', !done);
+    const done = approved.length >= cfg.goal;  // 목표는 트리 불 켜는 기준일 뿐, 개수 제한 없음
     scene.set({ rows: PixelScene.slotList(Math.max(cfg.goal, approved.length)).rows, done });
     placeOrns();
   }
@@ -280,6 +279,35 @@ async function tv(room) {
       wrap.appendChild(cv);
     });
   }
+
+  // 선생님 컴퓨터 보관: 읽기만 한다 (Firestore에 쓰지 않음)
+  function backupLocal() {
+    try { localStorage.setItem('pt-backup-' + room, JSON.stringify({ room, saved: Date.now(), items })); } catch (e) {}
+  }
+  const stamp = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}`; };
+  const download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  $('saveBtn').onclick = async () => {
+    const list = items.filter(i => i.status !== 'rejected').sort((a, b) => (a.at || a.ts) - (b.at || b.ts));
+    const all = items.slice().sort((a, b) => a.ts - b.ts);
+    const name = `픽셀트리_${room}_${stamp()}`;
+    download(new Blob([JSON.stringify({ room, saved: new Date().toISOString(), items: all }, null, 1)], { type: 'application/json' }), name + '_백업.json');
+    // 그림 모음 한 장 (16칸 그림을 8배로, 이름표 포함)
+    const S = 8, cw = 16 * S + 24, ch = 16 * S + 54, cols = Math.min(10, Math.max(1, list.length));
+    const rowsN = Math.max(1, Math.ceil(list.length / cols));
+    const cv = document.createElement('canvas'); cv.width = cols * cw + 24; cv.height = rowsN * ch + 70;
+    const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+    c.fillStyle = '#0e1330'; c.fillRect(0, 0, cv.width, cv.height);
+    c.fillStyle = '#ffd54f'; c.font = '700 28px Galmuri11, sans-serif'; c.fillText(`5학년 9반 픽셀 트리 · 방 ${room} · ${list.length}개`, 16, 44);
+    list.forEach((a, i) => {
+      const x = 12 + (i % cols) * cw + 12, y = 64 + Math.floor(i / cols) * ch;
+      c.fillStyle = '#fff8e7'; c.fillRect(x, y, 16 * S, 16 * S);
+      c.drawImage(pixCanvas(a.px), x, y, 16 * S, 16 * S);
+      c.fillStyle = a.status === 'approved' ? '#fff8e7' : '#a9b6dc'; c.font = '14px Galmuri11, sans-serif';
+      c.fillText(`${a.topic} · ${a.nick}`.slice(0, 16) + (a.status === 'approved' ? '' : ' (대기)'), x, y + 16 * S + 20);
+    });
+    cv.toBlob(b => download(b, name + '_그림모음.png'), 'image/png');
+    $('saveMsg').textContent = `${new Date().toLocaleTimeString()} 저장함: 그림 ${list.length}개 (다운로드 폴더)`;
+  };
 
   function pop(a) {
     if (!$('overlay').classList.contains('hide')) return;
@@ -445,8 +473,7 @@ async function student(room) {
         f.append(cap); box.append(f);
       });
       const used = mine.filter(m => m.status !== 'rejected').length;
-      $('sendBtn').disabled = used >= cfg.per;
-      $('stuMsg').textContent = used >= cfg.per ? `장식을 ${cfg.per}개 모두 보냈어요! TV를 보세요 🎄` : `남은 장식: ${cfg.per - used}개`;
+      $('stuMsg').textContent = `지금까지 보낸 장식: ${used}개 · 더 그려서 보내도 돼요!`;
     });
 
     $('sendBtn').onclick = async () => {
