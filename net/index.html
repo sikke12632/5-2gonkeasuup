@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>전개도 접기</title>
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F7F4EA;--grid:#E6E4D3;--ink:#26302B;--mute:#6C776F;--green:#3F7D5B;--face:#CFE3D3;--line:#2F4A3B;--red:#D4583B;--u:min(1vw,1.78vh)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{display:grid;grid-template-rows:auto auto 1fr auto;color:var(--ink);font-family:"Jua","Malgun Gothic",sans-serif;
+ background:var(--bg) linear-gradient(var(--grid) 1px,transparent 1px) 0 0/calc(var(--u)*2.5) calc(var(--u)*2.5);
+ background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+header{display:flex;align-items:center;gap:calc(var(--u)*2);padding:calc(var(--u)*1.2) calc(var(--u)*2.5) 0}
+.tab{font-size:calc(var(--u)*2);color:var(--mute);padding:.2em .1em;border-bottom:.16em solid transparent}
+.tab.on{color:var(--green);border-color:var(--green)}
+#nums{margin-left:auto;display:flex;gap:calc(var(--u)*.6)}
+#nums button{font-size:calc(var(--u)*1.8);width:2em;height:2em;border-radius:50%;border:2px solid #B9C2B4;background:var(--bg);color:var(--mute)}
+#nums button.done{background:var(--face);border-color:var(--green);color:var(--green)}
+#nums button.on{background:var(--green);border-color:var(--green);color:#fff}
+h1{font-weight:400;font-size:calc(var(--u)*3.7);line-height:1.25;text-align:center;padding:calc(var(--u)*.8) 2vw 0}
+h1 b{font-weight:400;color:var(--red)}
+#stage{position:relative;min-height:0;perspective:2600px;touch-action:none;cursor:grab}
+#world,#world .n{position:absolute;transform-style:preserve-3d}
+#world{left:50%;top:50%;width:0;height:0}
+.skin{position:absolute;inset:0;background:var(--c,var(--face));border:4px solid var(--line);display:grid;place-items:center}
+.skin i{position:absolute;inset:0;background:#1d3327;opacity:0;pointer-events:none}
+.spot>.skin{background:rgba(255,255,255,.75);border:5px dashed #8A968C;cursor:pointer;color:var(--mute);font-size:var(--fs)}
+.spot:hover>.skin{border-color:var(--red)}
+.spot.pick>.skin{background:#FFD98A;border:5px solid var(--red);color:var(--ink)}
+.spot.bad>.skin{background:#F2A48F}
+.spot.good>.skin{background:var(--c,#FFD98A);border:4px solid var(--line)}
+footer{display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*2);min-height:calc(var(--u)*8);padding:0 2vw calc(var(--u)*1.4)}
+#msg{font-size:calc(var(--u)*3)}#msg.ok{color:var(--green)}#msg.no{color:var(--red)}
+.go{font-size:calc(var(--u)*2.8);padding:.35em 1.1em;border-radius:.5em;background:var(--green);color:#fff}
+.go:disabled{background:#C3CAC0;cursor:default}
+.sub{font-size:calc(var(--u)*2.4);padding:.35em .9em;border-radius:.5em;border:3px solid var(--green);color:var(--green);background:var(--bg)}
+input[type=range]{width:calc(var(--u)*30);height:calc(var(--u)*3);accent-color:var(--green)}
+.lab{font-size:calc(var(--u)*2.2);color:var(--mute)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+ <button class="tab" id="tQ">자리 찾기</button><button class="tab" id="tV">펼쳐 보기</button>
+ <div id="nums"></div>
+</header>
+<h1 id="q"></h1>
+<div id="stage"><div id="world"></div></div>
+<footer id="foot"></footer>
+<script>
+// R: 바닥 면, #: 펼쳐진 면, o: 고를 자리. dim: 바닥의 가로·세로, 높이
+const CUBE=[1,1,1];
+const QS=[
+ {dim:CUBE,g:["..#o.","o#R##","...o."]},
+ {dim:CUBE,g:[".#o.","#R#o","o.#.","..o."]},
+ {dim:CUBE,g:["o##o.",".oR#.","...#o"]},
+ {dim:CUBE,g:[".o....","o#R##o","....o."]},
+ {dim:[3,2,1],g:["..#o.","o#R##","....o"]},
+ {dim:[3,2,1],g:["..o..","o#Ro.","..#..","..##o"]},
+ {dim:[3,2,1.5],g:["...o.","o#R#.",".o#o."]},
+ {dim:CUBE,g:["..o..",".R#o.",".o##.","...o."]},
+];
+const VS=[
+ {dim:CUBE,g:["..#.",".#R##","..#."]},
+ {dim:CUBE,g:["##..",".R#.","..##"]},
+ {dim:CUBE,g:["#...","#R##","...#"]},
+ {dim:CUBE,g:["#R#..","..###"]},
+ {dim:[3,2,1.5],g:["..#.",".#R##","..#."]},
+ {dim:[3,2,1.5],g:["#...","#R##","..#."]},
+];
+const neg=a=>a.map(x=>-x||0), ax=a=>a.findIndex(x=>x), key=a=>a.join();
+const DIR=[[-1,0,'U'],[1,0,'D'],[0,-1,'L'],[0,1,'R']];
+// 접었을 때의 방향: u 오른쪽, v 아래, n 안쪽. 상자의 바깥쪽 방향은 -n
+function roll(f,d){const {u,v,n}=f;
+ return d=='R'?{u:n,v,n:neg(u)}:d=='L'?{u:neg(n),v,n:u}:d=='D'?{u,v:n,n:neg(v)}:{u,v:neg(n),n:v};}
+function build(p){
+ const cells={},list=[];
+ p.g.forEach((r,y)=>[...r].forEach((c,x)=>{if(c!='.')cells[y+','+x]={c,y,x}}));
+ const root=Object.values(cells).find(c=>c.c=='R');
+ Object.assign(root,{u:[1,0,0],v:[0,1,0],n:[0,0,1],px:0,py:0,depth:0,par:null});
+ const size=f=>{f.w=p.dim[ax(f.u)];f.h=p.dim[ax(f.v)];f.out=key(neg(f.n))};size(root);
+ const grow=(q,ok)=>{while(q.length){const f=q.shift();list.push(f);
+  for(const[dy,dx,d]of DIR){const k=cells[(f.y+dy)+','+(f.x+dx)];
+   if(!k||k.u||!ok(k))continue;
+   Object.assign(k,roll(f,d),{par:f,dir:d,depth:f.depth+1});size(k);
+   k.px=d=='R'?f.px+f.w:d=='L'?f.px-k.w:f.px;k.py=d=='D'?f.py+f.h:d=='U'?f.py-k.h:f.py;q.push(k)}}};
+ grow([root],k=>k.c=='#');
+ const faces=[...list];
+ for(const f of faces)for(const[dy,dx,d]of DIR){const k=cells[(f.y+dy)+','+(f.x+dx)];
+  if(!k||k.c!='o'||k.u)continue;
+  Object.assign(k,roll(f,d),{par:f,dir:d,depth:f.depth+1,spot:true});size(k);
+  k.px=d=='R'?f.px+f.w:d=='L'?f.px-k.w:f.px;k.py=d=='D'?f.py+f.h:d=='U'?f.py-k.h:f.py}
+ const spots=Object.values(cells).filter(c=>c.spot).sort((a,b)=>a.py-b.py||a.px-b.px);
+ return {faces,spots,need:6-faces.length,p};
+}
+// 고른 자리로 상자가 닫히는지 접어서 판정
+function judge(m,picks){const have=new Set(m.faces.map(f=>f.out)),bad=[];
+ for(const s of picks)have.has(s.out)?bad.push(s):have.add(s.out);
+ const hole=["0,0,1","0,1,0","1,0,0","-1,0,0","0,-1,0"].find(k=>!have.has(k));
+ return {ok:have.size==6&&!bad.length,bad,hole};}
+
+const $=s=>document.querySelector(s),world=$('#world'),stage=$('#stage'),foot=$('#foot');
+let mode='Q',idx={Q:0,V:0},done=new Set,m,picks=[],t=0,spin=0,face0=0,state='pick',raf=0;
+const PAIR=['#F6C9A8','#BFD8EE','#D3E4AE'];
+const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
+function load(){
+ cancelAnimationFrame(raf);m=build((mode=='Q'?QS:VS)[idx[mode]]);picks=[];spin=0;face0=0;state='pick';t=mode=='Q'?0:1;
+ world.innerHTML='';
+ for(const f of [...m.faces,...m.spots]){f.el=el('div','n'+(f.spot?' spot':''));f.skin=el('div','skin');f.skin.append(f.sh=el('i'));f.el.append(f.skin);
+  (f.par?f.par.el:world).append(f.el)}
+ m.spots.forEach((s,i)=>{s.skin.append(el('span','',i+1));s.skin.onclick=()=>pick(s)});
+ if(mode=='V')paint();
+ ui();draw();
+}
+const paint=()=>[...m.faces,...picks].forEach(f=>f.el.style.setProperty('--c',PAIR[ax(f.n)]));
+function pick(s){if(mode!='Q'||state!='pick')return;
+ picks.includes(s)?picks=picks.filter(x=>x!=s):(picks.length==m.need&&picks.shift(),picks.push(s));
+ m.spots.forEach(x=>x.el.classList.toggle('pick',picks.includes(x)));ui()}
+const mix=(a,b,k)=>a+(b-a)*k,cl=x=>Math.max(0,Math.min(1,x)),ease=x=>x*x*(3-2*x);
+function draw(){
+ const all=[...m.faces,...m.spots],x0=Math.min(...all.map(f=>f.px)),x1=Math.max(...all.map(f=>f.px+f.w)),y0=Math.min(...all.map(f=>f.py)),y1=Math.max(...all.map(f=>f.py+f.h));
+ const W=stage.clientWidth,H=stage.clientHeight,[a,b,c]=m.p.dim,U=Math.min(W*.8/(x1-x0),H*.88/(y1-y0));
+ const maxd=Math.max(...m.faces.map(f=>f.depth),...picks.map(f=>f.depth)),k=ease(t);
+ for(const f of all){
+  const bad=f.bad?.72:1,g=ease(cl(t*(1+.3*(maxd-1))-.3*(f.depth-1)))*90*bad,s=f.el.style,w=f.w*U,h=f.h*U;
+  s.width=w+'px';s.height=h+'px';
+  if(f.par){const pw=f.par.w*U,ph=f.par.h*U;
+   s.left=(f.dir=='R'?pw:f.dir=='L'?-w:0)+'px';s.top=(f.dir=='D'?ph:f.dir=='U'?-h:0)+'px';
+   s.transformOrigin={R:'0 50%',L:'100% 50%',D:'50% 0',U:'50% 100%'}[f.dir];
+   s.transform={R:`rotateY(${-g}deg)`,L:`rotateY(${g}deg)`,D:`rotateX(${g}deg)`,U:`rotateX(${-g}deg)`}[f.dir]}
+  f.sh.style.opacity=[.2,.09,0][ax(f.n)]*k;
+  s.setProperty('--fs',Math.min(w,h)*.5+'px');
+  if(f.spot)f.skin.lastChild.style.opacity=cl(1-t*3);
+  if(f.spot)f.el.hidden=t>0&&!picks.includes(f)||state=='closed'&&!picks.includes(f);
+ }
+ const boxU=Math.min(W*.5,H*.66)/Math.hypot(a,b,c)*1.25;
+ world.style.transform=`scale(${mix(1,boxU/U,k)}) rotateX(${58*k}deg) rotateZ(${(face0-32)*k+spin}deg) translate3d(${-mix((x0+x1)/2,a/2,k)*U}px,${-mix((y0+y1)/2,b/2,k)*U}px,${-c/2*k*U}px)`;
+}
+function go(to,then){cancelAnimationFrame(raf);const from=t,s0=spin,st=performance.now(),ms=1900*Math.abs(to-from)||1;
+ const step=now=>{const r=cl((now-st)/ms);t=mix(from,to,r);if(!to)spin=mix(s0,0,r);const s=$('#rng');if(s)s.value=t*100;draw();r<1?raf=requestAnimationFrame(step):then&&then()};raf=requestAnimationFrame(step)}
+function check(){if(picks.length!=m.need||state!='pick')return;const r=judge(m,picks);state='moving';
+ r.bad.forEach(s=>s.bad=true);
+ face0=r.ok?0:({'1,0,0':90,'-1,0,0':-90,'0,-1,0':180}[r.hole]||0);ui();
+ go(1,()=>{state=r.ok?'ok':'no';
+  if(r.ok){done.add(idx.Q);paint()}
+  picks.forEach(s=>s.el.classList.add(s.bad?'bad':'good'));ui()})}
+function again(){state='moving';picks.forEach(s=>s.el.classList.remove('bad','good'));ui();go(0,()=>{m.spots.forEach(s=>{s.bad=false;s.el.classList.remove('pick')});picks=[];state='pick';draw();ui()})}
+function flip(){if(state=='moving')return;const o=state;state='moving';ui();go(t>.5?0:1,()=>{state=o;ui()})}
+const move=d=>{const L=(mode=='Q'?QS:VS).length;idx[mode]=(idx[mode]+d+L)%L;load()};
+function btn(c,txt,fn,dis){const b=el('button',c,txt);b.onclick=fn;b.disabled=!!dis;foot.append(b);return b}
+function ui(){
+ $('#tQ').classList.toggle('on',mode=='Q');$('#tV').classList.toggle('on',mode=='V');
+ const L=mode=='Q'?QS:VS;$('#nums').replaceChildren(...L.map((_,i)=>{const b=el('button',(i==idx[mode]?'on ':'')+(mode=='Q'&&done.has(i)?'done':''),i+1);b.onclick=()=>{idx[mode]=i;load()};return b}));
+ const kind=m.p.dim===CUBE?'정육면체':'직육면체',say=(c,x)=>{const s=el('span',c,x);s.id='msg';foot.append(s)};
+ foot.replaceChildren();
+ if(mode=='V'){$('#q').textContent=kind+'의 전개도';
+  btn('go',t>.5?'펼치기':'접기',flip,state=='moving');
+  foot.append(el('span','lab','펼침'));const r=el('input');r.type='range';r.id='rng';r.max=100;r.value=t*100;r.setAttribute('aria-label','접는 정도');
+  r.oninput=()=>{cancelAnimationFrame(raf);state='pick';t=r.value/100;draw()};r.onchange=ui;foot.append(r,el('span','lab','접힘'));return}
+ $('#q').innerHTML=`접어서 ${kind}가 되려면 빠진 면 <b>${m.need}개</b>는 어디에 붙을까요?`;
+ if(state=='pick')btn('go','접어 보기',check,picks.length!=m.need);
+ if(state=='moving')say('','');
+ if(state=='no'){say('no','면이 겹치고, 빈 곳이 생겼어요');btn('go','다시 고르기',again)}
+ if(state=='ok'){say('ok',`${kind} 완성! 마주 보는 면끼리 같은 색`);btn('sub',t>.5?'펼치기':'접기',flip);btn('go',idx.Q<QS.length-1?'다음 문제':'처음으로',()=>move(1))}
+}
+$('#tQ').onclick=()=>{mode='Q';load()};$('#tV').onclick=()=>{mode='V';load()};
+let drag=null;
+stage.onpointerdown=e=>{if(t>.5)drag=[e.clientX,spin]};
+onpointermove=e=>{if(drag){spin=drag[1]-(e.clientX-drag[0])*.4;draw()}};
+onpointerup=onpointercancel=()=>drag=null;
+onkeydown=e=>{if(e.target.tagName=='INPUT'||state=='moving')return;
+ if(e.key=='ArrowRight')move(1);else if(e.key=='ArrowLeft')move(-1);
+ else if(/^[1-9]$/.test(e.key)&&m.spots[e.key-1])pick(m.spots[e.key-1]);
+ else if(e.key==' '||e.key=='Enter'){e.preventDefault();mode=='V'?flip():state=='pick'?check():state=='no'?again():state=='ok'&&move(1)}};
+onresize=draw;
+load();
+</script>
+</body>
+</html>
